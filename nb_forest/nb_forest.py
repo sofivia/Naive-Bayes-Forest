@@ -1,17 +1,30 @@
 from __future__ import annotations
 from dataclasses import dataclass
-from typing import Literal, Optional, List
+from typing import List, Literal, Optional, Protocol
 import numpy as np
-
-from .naive_bayes import GaussianNB
 from .metrics import accuracy, log_loss
+from .naive_bayes import GaussianNB as CustomGaussianNB
 
 AggMode = Literal["vote", "proba_mean"]
 WeightMode = Literal["none", "val_accuracy", "val_log_loss"]
+BaseEstimator = Literal["custom", "sklearn"]
+
+
+class _NBModel(Protocol):
+    classes_: np.ndarray
+
+    def fit(self, X: np.ndarray, y: np.ndarray) -> "_NBModel":
+        ...
+
+    def predict(self, X: np.ndarray) -> np.ndarray:
+        ...
+
+    def predict_proba(self, X: np.ndarray) -> np.ndarray:
+        ...
 
 @dataclass
 class _Member:
-    model: GaussianNB
+    model: _NBModel
     feat_idx: np.ndarray
     weight: float
 
@@ -23,6 +36,7 @@ class NaiveBayesForest:
             max_features: int | float | str = "sqrt",
             agg: AggMode = "proba_mean",
             weight_mode: WeightMode = "none",
+            base_estimator: BaseEstimator = "custom",
             val_size: float = 0.2,
             random_state: Optional[int] = 42,
             var_smoothing: float = 1e-9,
@@ -31,12 +45,25 @@ class NaiveBayesForest:
         self.max_features = max_features
         self.agg = agg
         self.weight_mode = weight_mode
+        self.base_estimator = base_estimator
         self.val_size = val_size
         self.random_state = random_state
         self.var_smoothing = var_smoothing
 
         self.members_: List[_Member] = []
-        self._rng: Optinal[np.random.Generator] = None
+        self._rng: Optional[np.random.Generator] = None
+        self.classes_: Optional[np.ndarray] = None
+
+    def _make_base_model(self) -> _NBModel:
+        if self.base_estimator == "custom":
+            return CustomGaussianNB(var_smoothing=self.var_smoothing)
+
+        if self.base_estimator == "sklearn":
+            from sklearn.naive_bayes import GaussianNB as SklearnGaussianNB
+
+            return SklearnGaussianNB(var_smoothing=self.var_smoothing)
+
+        raise ValueError(f"Unknown base_estimator: {self.base_estimator}")
 
     def _resolve_k(self, d: int) -> int:
         mf = self.max_features
@@ -51,10 +78,12 @@ class NaiveBayesForest:
             elif mf == "log2":
                 return max(1, int(np.log2(d)))
             raise ValueError(f"Unknown max_features: {mf}")
-        raise ValueError(f"max_features must be int|float|str")
+        raise ValueError("max_features must be int|float|str")
 
-    def _stratifies_split(self, X: np.ndarray, y: np.ndarray):
+    def _stratified_split(self, X: np.ndarray, y: np.ndarray):
         rng = self._rng
+        if rng is None:
+            raise RuntimeError("RNG not initialized")
         classes = np.unique(y)
 
         tr_idx = []
@@ -77,13 +106,14 @@ class NaiveBayesForest:
         X = np.asarray(X, dtype=float)
         y = np.asarray(y)
         n, d = X.shape
+        self.classes_ = np.unique(y)
 
         self._rng = np.random.default_rng(self.random_state)
         k = self._resolve_k(d)
         self.members_.clear()
 
         if self.weight_mode != "none":
-            X_tr, X_val, y_tr, y_val = self._stratifies_split(X, y)
+            X_tr, X_val, y_tr, y_val = self._stratified_split(X, y)
         else:
             X_tr, y_tr = X, y
             X_val = y_val = None
@@ -95,19 +125,20 @@ class NaiveBayesForest:
             Xb = X_tr[boot][:, feat_idx]
             yb = y_tr[boot]
 
-            model = GaussianNB(var_smoothing=self.var_smoothing)
+            model = self._make_base_model()
             model.fit(Xb, yb)
 
             w = 1.0
             if self.weight_mode != "none":
                 Xv = X_val[:, feat_idx]
-                proba = model.predict_proba(Xv)
+                proba_raw = model.predict_proba(Xv)
+                proba = self._align_proba(proba_raw, model.classes_)
                 pred = model.predict(Xv)
 
                 if self.weight_mode == "val_accuracy":
                     w = accuracy(y_val, pred)
                 elif self.weight_mode == "val_log_loss":
-                    ll = log_loss(y_val, proba, model.classes_)
+                    ll = log_loss(y_val, proba, self.classes_)
                     w = float(np.exp(-ll))
                 else:
                     raise ValueError(f"Unknown weight_mode: {self.weight_mode}")
@@ -116,20 +147,36 @@ class NaiveBayesForest:
 
         return self
 
+    def _align_proba(self, proba: np.ndarray, model_classes: np.ndarray) -> np.ndarray:
+        if self.classes_ is None:
+            raise RuntimeError("Model not fitted")
+        proba = np.asarray(proba, dtype=float)
+        model_classes = np.asarray(model_classes)
+
+        if np.array_equal(model_classes, self.classes_):
+            return proba
+
+        out = np.zeros((proba.shape[0], self.classes_.size), dtype=float)
+        idx = np.searchsorted(self.classes_, model_classes)
+        out[:, idx] = proba
+        return out
+
     def predict_proba(self, X: np.ndarray) -> np.ndarray:
         if not self.members_:
             raise RuntimeError("Model not fitted")
         X = np.asarray(X, dtype=float)
 
-        classes = self.members_[0].model.classes_
-        C = classes.size
+        if self.classes_ is None:
+            raise RuntimeError("Model not fitted")
+        C = self.classes_.size
         out = np.zeros((X.shape[0], C), dtype=float)
 
         weights = np.array([m.weight for m in self.members_], dtype=float)
         wsum = float(weights.sum()) if float(weights.sum()) > 0 else 1.0
 
         for m in self.members_:
-            out += m.weight * m.model.predict_proba(X[:, m.feat_idx])
+            proba_raw = m.model.predict_proba(X[:, m.feat_idx])
+            out += m.weight * self._align_proba(proba_raw, m.model.classes_)
 
         out /= wsum
         out = np.clip(out, 1e-12, 1.0)
@@ -142,7 +189,9 @@ class NaiveBayesForest:
             raise RuntimeError("Model not fitted")
         X = np.asarray(X, dtype=float)
 
-        classes = self.members_[0].model.classes_
+        if self.classes_ is None:
+            raise RuntimeError("Model not fitted")
+        classes = self.classes_
 
         if self.agg == "proba_mean":
             proba = self.predict_proba(X)

@@ -27,7 +27,7 @@ class GaussianNB:
             Xc = X[y == c]
 
             if Xc.shape[0] == 0:
-                raise ValueError(f"Empty class in training set")
+                raise ValueError("Empty class in training set")
 
             theta[i] = Xc.mean(axis=0)
             var[i] = Xc.var(axis=0)
