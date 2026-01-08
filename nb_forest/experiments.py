@@ -57,6 +57,18 @@ def evaluate_models(X: np.ndarray, y: np.ndarray, seed: int = 42, n_splits: int 
             base_estimator="sklearn",
             random_state=seed
         )),
+        ("NB-Forest (vote, custom)", NaiveBayesForest(
+            n_estimators=25, max_features="sqrt",
+            agg="vote", weight_mode="none",
+            base_estimator="custom",
+            random_state=seed
+        )),
+        ("NB-Forest (mean, custom)", NaiveBayesForest(
+            n_estimators=25, max_features="sqrt",
+            agg="proba_mean", weight_mode="none",
+            base_estimator="custom",
+            random_state=seed
+        )),
         ("NB-Forest (vote, w=acc)", NaiveBayesForest(
             n_estimators=25, max_features="sqrt",
             agg="vote", weight_mode="val_accuracy",
@@ -219,7 +231,7 @@ def evaluate_smoothing(
             n_estimators=n_estimators,
             max_features=max_features,
             agg=agg,
-            weight_mode=weight_mode, 
+            weight_mode=weight_mode,
             base_estimator="sklearn",
             var_smoothing=float(vs),
             random_state=seed,

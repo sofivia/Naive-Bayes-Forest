@@ -1,20 +1,30 @@
-from sklearn.datasets import load_wine
+import pytest
+from sklearn.datasets import load_wine, load_iris, load_breast_cancer
 from nb_forest.experiments import evaluate_grid, evaluate_models
 
-def test_evaluate_models_runs():
-    data = load_wine()
+
+@pytest.mark.parametrize(
+    "loader",
+    [load_wine, load_iris, load_breast_cancer])
+def test_evaluate_models_runs(loader):
+    data = loader()
     X = data.data
     y = data.target
 
-    results = evaluate_models(X, y, seed=42, n_splits=3)
-    assert len(results) >= 4
+    results = evaluate_models(X, y, seed=42, n_splits=2)
+    assert len(results) >= 6
     for r in results:
         assert 0.0 <= r.acc_mean <= 1.0
         assert 0.0 <= r.f1_mean <= 1.0
         assert r.fit_time_mean >= 0.0
 
-def test_evaluate_grid_runs_small():
-    data = load_wine()
+
+@pytest.mark.parametrize(
+    "loader",
+    [load_wine, load_iris, load_breast_cancer])
+
+def test_evaluate_grid_runs_small(loader):
+    data = loader()
     X = data.data
     y = data.target
 
