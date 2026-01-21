@@ -1,93 +1,184 @@
-# UMA_Z25
+# Naive Bayes Forest (NB-Forest) — projekt UMA
 
+Implementacja i ewaluacja klasyfikatora zespołowego **Naive Bayes Forest (NB-Forest)**:
+las złożony z wielu klasyfikatorów **Gaussian Naive Bayes**, gdzie każdy członek zespołu
+uczy się na:
+- **bootstrapie próbek** (bagging),
+- **losowym podzbiorze cech** (parametr *k* z *d*).
 
+Projekt działa na **Ubuntu/Linux** (i ogólnie na systemach z Pythonem 3.x).
 
-## Getting started
+---
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
-
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
-
-## Add your files
-
-- [ ] [Create](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#create-a-file) or [upload](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#upload-a-file) files
-- [ ] [Add files using the command line](https://docs.gitlab.com/topics/git/add_files/#add-files-to-a-git-repository) or push an existing Git repository with the following command:
+## 1) Struktura repozytorium
 
 ```
-cd existing_repo
-git remote add origin https://gitlab-stud.elka.pw.edu.pl/atamelo/uma_z25.git
-git branch -M main
-git push -uf origin main
+.
+├── main.py
+├── requirements.txt
+├── nb_forest/
+│   ├── nb_forest.py        # NaiveBayesForest (fit/predict/predict_proba, agregacja, wagi, align proba)
+│   ├── naive_bayes.py      # własna minimalna implementacja GaussianNB (opcjonalnie)
+│   ├── metrics.py          # accuracy, f1_macro, log_loss
+│   └── experiments.py      # procedury eksperymentalne (CV, grid, smoothing, baseline RF)
+└── tests/
+    ├── test_nb_forest.py
+    ├── test_naive_bayes.py
+    └── test_experiments.py
 ```
 
-## Integrate with your tools
+---
 
-- [ ] [Set up project integrations](https://gitlab-stud.elka.pw.edu.pl/atamelo/uma_z25/-/settings/integrations)
+## 2) Wymagania
 
-## Collaborate with your team
+- Python **3.x**
+- `pip` + (zalecane) `venv`
+- Pakiety z `requirements.txt`:
+  - `numpy`
+  - `scikit-learn`
+  - `pytest`
 
-- [ ] [Invite team members and collaborators](https://docs.gitlab.com/ee/user/project/members/)
-- [ ] [Create a new merge request](https://docs.gitlab.com/ee/user/project/merge_requests/creating_merge_requests.html)
-- [ ] [Automatically close issues from merge requests](https://docs.gitlab.com/ee/user/project/issues/managing_issues.html#closing-issues-automatically)
-- [ ] [Enable merge request approvals](https://docs.gitlab.com/ee/user/project/merge_requests/approvals/)
-- [ ] [Set auto-merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
+> Zbiory danych są wbudowane w `sklearn.datasets` (Wine, Iris, Breast Cancer) — nie trzeba nic pobierać.
 
-## Test and Deploy
+---
 
-Use the built-in continuous integration in GitLab.
+## 3) Instalacja (Ubuntu/Linux)
 
-- [ ] [Get started with GitLab CI/CD](https://docs.gitlab.com/ee/ci/quick_start/)
-- [ ] [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/ee/user/application_security/sast/)
-- [ ] [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/ee/topics/autodevops/requirements.html)
-- [ ] [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/ee/user/clusters/agent/)
-- [ ] [Set up protected environments](https://docs.gitlab.com/ee/ci/environments/protected_environments.html)
+W katalogu projektu:
 
-***
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+```
 
-# Editing this README
+---
 
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
+## 4) Uruchamianie eksperymentów
 
-## Suggestions for a good README
+### 4.1 Podstawowe porównanie: NB-Forest (A/B) + wagi + baseline RandomForest
 
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
+```bash
+python main.py
+```
 
-## Name
-Choose a self-explaining name for your project.
+Co się dzieje:
+- uruchamia 5-fold StratifiedKFold (domyślnie `--splits 5`, seed=42),
+- wypisuje tabelę wyników dla 3 datasetów:
+  - Wine
+  - Iris
+  - Breast Cancer
+- porównuje warianty:
+  - agregacja **vote** (głosowanie),
+  - agregacja **proba_mean** (średnia prawdopodobieństw),
+  - wagi członków: `none`, `val_accuracy`, `val_log_loss`,
+  - dodatkowo baseline: `RandomForestClassifier`.
 
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
+### 4.2 Grid po M i k (oraz agg i weight_mode)
 
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
+```bash
+python main.py --grid
+```
 
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
+- przeszukuje siatkę parametrów (liczba estymatorów `M`, liczba cech `k`, tryb agregacji, tryb wag),
+- wypisuje Top-5 konfiguracji wg accuracy i wg log-loss (dla każdego datasetu).
 
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
+### 4.3 Test var_smoothing
 
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
+```bash
+python main.py --smoothing
+```
 
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
+- wykonuje sweep po `var_smoothing` i porównuje wpływ na metryki.
 
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
+### 4.4 Pełny raport w konsoli
 
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
+```bash
+python main.py --grid --smoothing
+```
 
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
+### 4.5 Zmiana liczby foldów CV
 
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
+```bash
+python main.py --splits 10
+```
 
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
+---
 
-## License
-For open source projects, say how it is licensed.
+## 5) Testy jednostkowe
 
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+W katalogu projektu:
+
+```bash
+PYTHONPATH=. pytest -q
+```
+
+> `PYTHONPATH=.` jest potrzebne, żeby testy poprawnie importowały moduły z katalogu projektu.
+
+---
+
+## 6) Jak użyć modelu NB-Forest w kodzie (minimalny przykład)
+
+```python
+import numpy as np
+from sklearn.datasets import load_wine
+from nb_forest.nb_forest import NaiveBayesForest
+
+X, y = load_wine(return_X_y=True)
+y = y.astype(int)
+
+model = NaiveBayesForest(
+    n_estimators=25,
+    max_features="sqrt",
+    agg="proba_mean",        # albo "vote"
+    weight_mode="none",      # albo "val_accuracy" / "val_log_loss"
+    base_estimator="sklearn",# albo "custom"
+    random_state=42
+)
+model.fit(X, y)
+
+pred = model.predict(X[:5])
+proba = model.predict_proba(X[:5])
+print(pred)
+print(proba)
+```
+
+---
+
+## 7) Ważna uwaga o `base_estimator`
+
+- W eksperymentach (`nb_forest/experiments.py`) warianty są tworzone **jawnie** z
+  `base_estimator="sklearn"` lub `base_estimator="custom"`.
+- Jeśli ktoś tworzy obiekt `NaiveBayesForest()` **bez podania `base_estimator`**, to domyślnie
+  użyta zostanie wartość ustawiona w konstruktorze klasy (zob. `nb_forest/nb_forest.py`).
+
+Najbezpieczniej jest zawsze
+podawać jawnie:
+
+```python
+NaiveBayesForest(base_estimator="sklearn")
+```
+
+---
+
+## 8) Co dokładnie jest porównywane
+
+- **NB-Forest**:
+  - losowanie próbek (bootstrap) + losowanie cech (k z d),
+  - agregacja:
+    - `vote` — głosowanie (opcjonalnie ważone),
+    - `proba_mean` — średnia prawdopodobieństw,
+  - wagi członków liczone na walidacji:
+    - `val_accuracy`,
+    - `val_log_loss` (waga = exp(-logloss)).
+- **Baseline**:
+  - `RandomForestClassifier` ze scikit-learn.
+
+---
+
+## 9) Rozwiązywanie problemów
+
+- Jeśli `python` wskazuje na Pythona 2 lub innego niż 3.x, użyj `python3`.
+- Jeśli importy z `nb_forest` nie działają w testach: uruchamiaj `pytest` z `PYTHONPATH=.`
+  (jak w sekcji 5).
+- Jeśli brakuje pakietów: aktywuj venv (`source .venv/bin/activate`) i ponów `pip install -r requirements.txt`.
