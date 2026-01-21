@@ -17,6 +17,8 @@ def f1_macro(y_true: np.ndarray, y_pred: np.ndarray) -> float:
         fp = np.sum((y_true != c) & (y_pred == c))
         fn = np.sum((y_true == c) & (y_pred != c))
 
+        # Small epsilons prevent division by zero in edge cases
+        # (when a class is never predicted in a fold).
         prec = tp / (tp + fp + 1e-12)
         rec = tp / (tp + fn + 1e-12)
         f1 = 2 * prec * rec / (prec + rec + 1e-12)
@@ -32,6 +34,7 @@ def log_loss(y_true: np.ndarray, proba: np.ndarray, classes: np.ndarray) -> floa
 
     idx = np.searchsorted(classes, y_true)
     p = proba[np.arange(y_true.size), idx]
+    # Clipping avoids log(0) which would produce inf and break evaluation numerically.
     p = np.clip(p, 1e-12, 1.0)
 
     return float(-np.mean(np.log(p)))

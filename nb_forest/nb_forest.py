@@ -36,11 +36,16 @@ class NaiveBayesForest:
             max_features: int | float | str = "sqrt",
             agg: AggMode = "proba_mean",
             weight_mode: WeightMode = "none",
-            base_estimator: BaseEstimator = "custom",
+            base_estimator: BaseEstimator = "sklearn",
             val_size: float = 0.2,
             random_state: Optional[int] = 42,
-            var_smoothing: float = 1e-9,
-    ):
+            var_smoothing: float = 1e-9):
+
+        # - base_estimator: "sklearn" = reference GaussianNB (scikit-learn), "custom" = our own NB implementation
+        # - max_features: int = number of features per estimator; float = fraction; "sqrt"/"log2" like RandomForest
+        # - agg: "vote" = majority vote, "proba_mean" = mean of predicted probabilities (usually better for logloss)
+        # - weight_mode: "none" = uniform weights; "val_accuracy"/"val_log_loss" = weights computed on a validation split
+
         self.n_estimators = n_estimators
         self.max_features = max_features
         self.agg = agg
@@ -119,6 +124,8 @@ class NaiveBayesForest:
             X_val = y_val = None
 
         for _ in range(self.n_estimators):
+            #Bagging: bootstrap sampling per estimator to increase diversity and reduce variance.
+            #Feature subsampling (like Random Forest) to reduce correlation between estimators.
             boot = self._rng.integers(0, X_tr.shape[0], size=X_tr.shape[0])
             feat_idx = self._rng.choice(d, size=k, replace=False)
 
@@ -139,6 +146,8 @@ class NaiveBayesForest:
                     w = accuracy(y_val, pred)
                 elif self.weight_mode == "val_log_loss":
                     ll = log_loss(y_val, proba, self.classes_)
+                    #logloss: lower is better. We convert it to a positive weight via exp(-logloss),
+                    #so better models get higher influence without negative weights.
                     w = float(np.exp(-ll))
                 else:
                     raise ValueError(f"Unknown weight_mode: {self.weight_mode}")
@@ -155,6 +164,10 @@ class NaiveBayesForest:
 
         if np.array_equal(model_classes, self.classes_):
             return proba
+
+        #A bootstrap sample may miss some classes, so a base model can output probabilities only
+        #for the classes it has seen. Here we align per-model probabilities to the global class
+        #vector (missing classes get probability 0) so aggregation is correct.
 
         out = np.zeros((proba.shape[0], self.classes_.size), dtype=float)
         idx = np.searchsorted(self.classes_, model_classes)

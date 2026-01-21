@@ -33,6 +33,8 @@ class GaussianNB:
             var[i] = Xc.var(axis=0)
             class_log_prior[i] = np.log(Xc.shape[0] / n)
 
+        #Numerical stability:
+        #var_smoothing prevents division by zero and improves stability.
         eps = float(self.var_smoothing) * float(X.var(axis=0).max() + 1e-12)
         var += eps
 

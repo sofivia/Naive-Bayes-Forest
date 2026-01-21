@@ -45,12 +45,17 @@ def _print_grid(grid_results, top_k=5):
 
 
 def main():
+    # CLI entry point for reproducible runs:
+    # - --grid: run parameter grid evaluation
+    # - --smoothing: test var_smoothing influence (numerical stability)
+    # - --splits: number of StratifiedKFold splits used in evaluation
     parser = argparse.ArgumentParser()
     parser.add_argument("--grid", action="store_true", help="Run M/k + agg + weighting grid search")
     parser.add_argument("--smoothing", action="store_true", help="Run var_smoothing test (Modification 2)")
     parser.add_argument("--splits", type=int, default=5, help="Number of CV folds (StratifiedKFold)")
     args = parser.parse_args()
 
+    #Datasets come from sklearn.datasets so the project has no external data files.
     datasets = [
         ("Wine", load_wine),
         ("Iris", load_iris),

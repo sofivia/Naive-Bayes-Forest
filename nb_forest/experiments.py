@@ -41,9 +41,14 @@ def evaluate_models(X: np.ndarray, y: np.ndarray, seed: int = 42, n_splits: int 
     X = np.asarray(X, dtype=float)
     y = np.asarray(y)
 
+    # Stratified CV keeps class proportions and uses a fixed seed to make results reproducible.
     skf = StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=seed)
     classes = np.unique(y)
 
+    # We compare:
+    # 1) NaiveBayesForest variants (aggregation, weighting, base_estimator: sklearn vs custom)
+    # 2) RandomForestClassifier as a strong baseline
+    # All evaluated on the same CV splits for fair comparison.
     models = [
         ("NB-Forest (vote)", NaiveBayesForest(
             n_estimators=25, max_features="sqrt",

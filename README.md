@@ -150,7 +150,7 @@ print(proba)
 - W eksperymentach (`nb_forest/experiments.py`) warianty są tworzone **jawnie** z
   `base_estimator="sklearn"` lub `base_estimator="custom"`.
 - Jeśli ktoś tworzy obiekt `NaiveBayesForest()` **bez podania `base_estimator`**, to domyślnie
-  użyta zostanie wartość ustawiona w konstruktorze klasy (zob. `nb_forest/nb_forest.py`).
+  użyta zostanie wartość ustawiona w konstruktorze klasy (zob. `nb_forest/nb_forest.py`). Domyślnie jest `base_estimator="sklearn"`.
 
 Najbezpieczniej jest zawsze
 podawać jawnie:
